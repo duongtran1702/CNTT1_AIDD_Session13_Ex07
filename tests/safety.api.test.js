@@ -56,4 +56,25 @@ describe('Booking API safety', () => {
     });
     assert.equal(moved.status, 409);
   });
+
+  it('does not expose DELETE /api/bookings/:id and keeps cancelled bookings intact', async () => {
+    await post(JSON.stringify({...valid, title: 'Không được xóa', date: '2030-05-09'}));
+    const listBefore = (await server.api('/api/bookings')).body;
+    const target = listBefore.find((booking) => booking.date === '2030-05-09');
+    assert.ok(target);
+
+    const cancelRes = await server.api(`/api/bookings/${target.id}/cancel`, {
+      method: 'PATCH',
+      body: JSON.stringify({scope: 'single'}),
+    });
+    assert.equal(cancelRes.status, 200);
+
+    const deleteRes = await server.api(`/api/bookings/${target.id}`, {method: 'DELETE'});
+    assert.equal(deleteRes.status, 404);
+
+    const listAfter = (await server.api('/api/bookings')).body;
+    const stillThere = listAfter.find((booking) => booking.id === target.id);
+    assert.ok(stillThere);
+    assert.equal(stillThere.status, 'cancelled');
+  });
 });
